@@ -229,8 +229,12 @@ score.
 | `f` | **Assess fit** of the current (or selected) job — LLM scores 0–100 + reason |
 | `d` | **Draft** an application for the current (or selected) job |
 | `b` | Run assess-fit on all selected rows (up to `AIJOBHUNTER_BATCH_SIZE`) |
-| `o` | Show job detail (description, matched keywords, fit, draft) |
+| `o` / `Enter` | Open job detail in a **scrollable popup** (full description, matched keywords, fit, draft) |
+| `l` | Open the job's apply link in your browser |
 | `q` | Quit |
+
+In the detail popup: `↑`/`↓` and `PgUp`/`PgDn` (or the mouse wheel) scroll, `l`
+opens the job link, and `Esc` closes it.
 
 LLM actions run in a background thread, so the UI stays responsive.
 

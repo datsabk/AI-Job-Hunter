@@ -5,26 +5,52 @@ is only ever called when you press ``f`` (assess fit) or ``d`` (draft) on a job
 you selected — never in bulk.
 
 Keys: ↑/↓ move · space select · f assess fit · d draft · b batch on selected
-      o open/refresh detail · q quit
+      o detail (scrollable popup) · l open job link · q quit
 """
 
 from __future__ import annotations
 
+import webbrowser
 from typing import Any, Optional
 
 from ..ai.base import LLMClient
 from ..ai.provider import build_llm_client
 from ..config import Settings, load_profile
-from ..models import Job
+from ..models import ApplyDraft, Job, JobScore
 from ..store import Store
 from . import actions
+from .detail import format_job_detail, job_link
+
+
+def _open_job_link(widget: Any, job: Job) -> None:
+    """Open a job's link in the default browser, reporting via the TUI notifier.
+
+    Uses ``webbrowser`` (which shells out to ``open``/``xdg-open`` and does not
+    write to the terminal), so it won't disturb the running TUI.
+    """
+    url = job_link(job)
+    if not url:
+        widget.notify("No link for this job.")
+        return
+    try:
+        webbrowser.open(url)
+        widget.notify(f"Opening {url}")
+    except Exception as exc:  # noqa: BLE001
+        widget.notify(f"Could not open link: {exc}")
+
 
 
 def run_browser(settings: Settings) -> None:
     """Entry point for the ``browse`` command."""
+    build_app(settings).run()
+
+
+def build_app(settings: Settings) -> Any:
+    """Build (but don't run) the browse app — the seam used by pilot tests."""
     try:
         from textual.app import App, ComposeResult
-        from textual.containers import Vertical
+        from textual.containers import Vertical, VerticalScroll
+        from textual.screen import ModalScreen
         from textual.widgets import DataTable, Footer, Header, Static
         from textual import work
     except ImportError as exc:  # pragma: no cover - dependency guard
@@ -32,14 +58,53 @@ def run_browser(settings: Settings) -> None:
             "Textual is required for the TUI (pip install -r requirements.txt)"
         ) from exc
 
+    class DetailScreen(ModalScreen):
+        """A centered, scrollable popup showing one job's full details."""
+
+        CSS = """
+        DetailScreen { align: center middle; }
+        #detail-dialog { width: 80%; height: 80%; border: round $accent; background: $surface; }
+        #detail-box { height: 1fr; padding: 1 2; }
+        #detail-hint { height: auto; padding: 0 2; color: $text-muted; }
+        """
+        BINDINGS = [
+            ("escape", "close", "Close"),
+            ("q", "close", "Close"),
+            ("l", "open_link", "Open link"),
+        ]
+
+        def __init__(
+            self, job: Job, score: Optional[JobScore], draft: Optional[ApplyDraft]
+        ) -> None:
+            super().__init__()
+            self._job = job
+            self._score = score
+            self._draft = draft
+
+        def compose(self) -> "ComposeResult":
+            with Vertical(id="detail-dialog"):
+                with VerticalScroll(id="detail-box"):
+                    yield Static(format_job_detail(self._job, self._score, self._draft))
+                yield Static(
+                    "↑/↓ · PgUp/PgDn scroll · l open link · esc close", id="detail-hint"
+                )
+
+        def action_close(self) -> None:
+            self.dismiss()
+
+        def action_open_link(self) -> None:
+            _open_job_link(self, self._job)
+
     class JobHunterApp(App):
-        CSS = "#detail { height: 40%; border: round $accent; padding: 1; }"
+        CSS = "DataTable { height: 1fr; }"
         BINDINGS = [
             ("f", "assess", "Assess fit"),
             ("d", "draft", "Draft"),
             ("b", "batch", "Batch on selected"),
             ("space", "toggle_select", "Select"),
-            ("o", "show_detail", "Detail"),
+            ("o", "open_detail", "Detail"),
+            ("enter", "open_detail", "Detail"),
+            ("l", "open_link", "Open link"),
             ("q", "quit", "Quit"),
         ]
 
@@ -58,9 +123,7 @@ def run_browser(settings: Settings) -> None:
 
         def compose(self) -> "ComposeResult":
             yield Header()
-            with Vertical():
-                yield DataTable(id="jobs")
-                yield Static("Select a job and press 'f' (assess fit) or 'd' (draft).", id="detail")
+            yield DataTable(id="jobs")
             yield Footer()
 
         def on_mount(self) -> None:
@@ -69,7 +132,7 @@ def run_browser(settings: Settings) -> None:
             table.add_columns("", "score", "title", "company", "location", "source", "fit", "draft")
             self._reload_rows()
             if not self._jobs:
-                self._detail("No filtered jobs found. Run `aijobhunter run` first.")
+                self.notify("No filtered jobs found. Run `aijobhunter run` first.", timeout=10)
 
         # ---- helpers ----
 
@@ -112,9 +175,6 @@ def run_browser(settings: Settings) -> None:
             job = self._cursor_job()
             return [job] if job else []
 
-        def _detail(self, text: str) -> None:
-            self.query_one("#detail", Static).update(text)
-
         # ---- actions ----
 
         def action_toggle_select(self) -> None:
@@ -124,24 +184,21 @@ def run_browser(settings: Settings) -> None:
                 self._selected.symmetric_difference_update({row})
                 self._reload_rows()
 
-        def action_show_detail(self) -> None:
+        def action_open_detail(self) -> None:
             job = self._cursor_job()
             if not job:
+                self.notify("No job under cursor.")
                 return
             score = self._store.get_score(job.source, job.external_id)
             draft = self._store.get_draft(job.source, job.external_id)
-            parts = [
-                f"[b]{job.title}[/b] — {job.company} ({job.location})",
-                f"score {job.keyword_score} · matched: {', '.join(job.matched_keywords)}",
-                f"link: {job.apply_link or job.url}",
-            ]
-            if score:
-                parts.append(f"[b]Fit {score.fit_score}/100[/b]: {score.reason}")
-            if draft:
-                parts.append(f"Draft ({draft.channel.value}) → {draft.artifact_path or draft.target}")
-            parts.append("")
-            parts.append((job.description or "")[:2000])
-            self._detail("\n".join(parts))
+            self.push_screen(DetailScreen(job, score, draft))
+
+        def action_open_link(self) -> None:
+            job = self._cursor_job()
+            if not job:
+                self.notify("No job under cursor.")
+                return
+            _open_job_link(self, job)
 
         def action_assess(self) -> None:
             self._run_action("assess", self._targets())
@@ -184,4 +241,4 @@ def run_browser(settings: Settings) -> None:
         def on_unmount(self) -> None:
             self._store.close()
 
-    JobHunterApp(settings).run()
+    return JobHunterApp(settings)
