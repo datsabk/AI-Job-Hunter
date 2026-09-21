@@ -61,8 +61,12 @@ portals:
     scroll_pause_seconds: [2.0, 5.0]
     # Recommended on Chrome >= 136: attach to a Chrome YOU launch yourself,
     # already logged into LinkedIn. Fully quit Chrome, then run once:
+    #   macOS:
     #   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
     #     --remote-debugging-port=9222 --user-data-dir="$HOME/.li-br-chrome"
+    #   Windows (PowerShell; path may differ / use (x86) on 32-bit):
+    #   & "C:\Program Files\Google\Chrome\Application\chrome.exe" `
+    #     --remote-debugging-port=9222 --user-data-dir="$env:USERPROFILE\.li-br-chrome"
     # log into LinkedIn there, keep it open, then run the hunter.
     # connect_cdp: true
     # cdp_port: 9222                   # default 9222

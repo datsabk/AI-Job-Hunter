@@ -100,9 +100,15 @@ class LinkedInSource(SourceAdapter):
           not be secure" check). A Chrome you started by hand has neither problem.
           Launch it once with, e.g.::
 
+              # macOS
               "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \\
                   --remote-debugging-port=9222 \\
                   --user-data-dir="$HOME/.li-br-chrome"
+
+              # Windows (PowerShell; path may differ, or (x86) on 32-bit)
+              & "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" `
+                  --remote-debugging-port=9222 `
+                  --user-data-dir="$env:USERPROFILE\\.li-br-chrome"
 
           then log into LinkedIn in that window. ``cleanup`` only *disconnects*;
           it never quits your Chrome.
@@ -122,9 +128,14 @@ class LinkedInSource(SourceAdapter):
                 raise RuntimeError(
                     f"Could not attach to Chrome over CDP at {cdp_url}. Start Chrome "
                     "yourself first (fully quit it, then run):\n"
-                    '  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" '
+                    "  macOS:\n"
+                    '    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" '
                     "--remote-debugging-port=9222 "
                     '--user-data-dir="$HOME/.li-br-chrome"\n'
+                    "  Windows (PowerShell):\n"
+                    '    & "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" '
+                    "--remote-debugging-port=9222 "
+                    '--user-data-dir="$env:USERPROFILE\\.li-br-chrome"\n'
                     "then log into LinkedIn in that window and re-run. "
                     f"Original error: {exc}"
                 ) from exc

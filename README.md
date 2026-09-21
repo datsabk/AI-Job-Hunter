@@ -145,11 +145,23 @@ the hunter attaches to it** over the DevTools protocol.
 
 One-time setup — fully quit Chrome, then run:
 
+**macOS**
+
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --remote-debugging-port=9222 \
   --user-data-dir="$HOME/.li-br-chrome"
 ```
+
+**Windows** (PowerShell — adjust the path if Chrome is installed elsewhere):
+
+```powershell
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" `
+  --remote-debugging-port=9222 `
+  --user-data-dir="$env:USERPROFILE\.li-br-chrome"
+```
+
+<sub>On 32-bit installs Chrome lives under `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`. From `cmd.exe` instead of PowerShell, drop the backticks and use `%USERPROFILE%` — run it on one line.</sub>
 
 Log into LinkedIn in that window (it's a normal browser — no bot detection), keep
 it open, and set in `portals.yaml`:
