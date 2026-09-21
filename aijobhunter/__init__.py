@@ -6,4 +6,4 @@ pluggable source adapters (where jobs come from) and apply adapters (how an
 application is prepared). See the README for the full code tree.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

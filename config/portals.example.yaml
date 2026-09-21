@@ -51,6 +51,10 @@ portals:
     enabled: false
     urls:
       - https://www.linkedin.com/jobs/search/?keywords=platform%20engineer&f_WT=2
+    # Automatically applied to every search URL above (override per your needs):
+    date_posted_days: 2   # only jobs posted in the last N days (f_TPR=r<seconds>)
+    remote: true          # restrict to remote roles (f_WT=2)
+    max_pages: 3          # walk up to this many 25-card result pages per URL
     max_cards: 25
     max_minutes: 10
     headless: false

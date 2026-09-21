@@ -158,9 +158,17 @@ it open, and set in `portals.yaml`:
 - adapter: linkedin
   enabled: true
   urls: [ ... ]
+  date_posted_days: 2    # only jobs posted in the last N days (f_TPR)
+  remote: true           # restrict to remote roles (f_WT=2)
+  max_pages: 3           # walk up to N result pages (25 cards each) per URL
   connect_cdp: true      # attach instead of launch
   cdp_port: 9222         # matches --remote-debugging-port above
 ```
+
+The adapter automatically appends the "date posted" (`f_TPR`) and remote
+(`f_WT=2`) filters to each search URL — any filter you hand-set in the URL is
+left untouched — and pages through up to `max_pages` result pages per URL
+(capped overall by `max_cards`).
 
 The window and its login persist between runs. (The legacy `use_real_chrome`
 mode still exists but is broken on Chrome ≥ 136 — prefer `connect_cdp`.)

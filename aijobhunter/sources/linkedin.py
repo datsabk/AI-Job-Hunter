@@ -29,6 +29,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..config import Settings
 from ..models import RawJob
@@ -37,6 +38,9 @@ from .base import SourceAdapter
 logger = logging.getLogger(__name__)
 
 _JOB_ID_RE = re.compile(r"/jobs/view/(\d+)")
+
+# LinkedIn returns 25 job cards per results page; ``start`` steps by that amount.
+_PAGE_SIZE = 25
 
 
 class LinkedInSource(SourceAdapter):
@@ -60,13 +64,17 @@ class LinkedInSource(SourceAdapter):
         pause_range = config.get("scroll_pause_seconds", [2.0, 5.0])
         label = config.get("label", "linkedin")
 
+        # Expand each configured search URL into a "last N days / remote" filtered
+        # URL, repeated across the first ``max_pages`` result pages.
+        page_urls = _expand_urls(urls, config)
+
         deadline = time.monotonic() + max_minutes * 60
         collected: dict[str, RawJob] = {}
 
         with sync_playwright() as pw:
             page, cleanup = self._launch_page(pw, config)
             try:
-                for url in urls:
+                for url in page_urls:
                     if time.monotonic() > deadline or len(collected) >= max_cards:
                         break
                     self._collect_from_url(
@@ -252,6 +260,59 @@ class LinkedInSource(SourceAdapter):
     def _sleep(pause_range: list[float]) -> None:
         low, high = (pause_range + [pause_range[-1]])[:2] if pause_range else (2.0, 5.0)
         time.sleep(random.uniform(float(low), float(high)))
+
+
+def _augment_url(url: str, date_posted_days: float, remote: bool) -> str:
+    """Add LinkedIn search filters to ``url`` without clobbering existing ones.
+
+    * ``date_posted_days`` → ``f_TPR=r<seconds>`` (e.g. 2 days → ``r172800``),
+      LinkedIn's "date posted" filter. Skipped when falsy.
+    * ``remote`` → ``f_WT=2`` (LinkedIn's "remote" work-type). Skipped when False.
+
+    Filters already present in the URL are left untouched, so a URL that hand-sets
+    ``f_WT`` or ``f_TPR`` keeps the author's choice.
+    """
+    parsed = urlsplit(url)
+    params = parse_qsl(parsed.query, keep_blank_values=True)
+    present = {key for key, _ in params}
+
+    if date_posted_days and "f_TPR" not in present:
+        seconds = int(float(date_posted_days) * 86400)
+        params.append(("f_TPR", f"r{seconds}"))
+    if remote and "f_WT" not in present:
+        params.append(("f_WT", "2"))
+
+    return urlunsplit(parsed._replace(query=urlencode(params)))
+
+
+def _paginate_url(url: str, page_index: int) -> str:
+    """Return ``url`` with its ``start`` offset set for the given 0-based page."""
+    parsed = urlsplit(url)
+    params = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k != "start"]
+    params.append(("start", str(max(0, page_index) * _PAGE_SIZE)))
+    return urlunsplit(parsed._replace(query=urlencode(params)))
+
+
+def _expand_urls(urls: list[str], config: dict[str, Any]) -> list[str]:
+    """Expand configured search URLs into filtered, paginated page URLs.
+
+    Each base URL is augmented with the date/remote filters (see ``_augment_url``)
+    and then repeated across the first ``max_pages`` result pages. Config knobs:
+
+    * ``date_posted_days`` (default 2) — only jobs posted within N days.
+    * ``remote`` (default True) — restrict to remote roles (``f_WT=2``).
+    * ``max_pages`` (default 3) — how many 25-card result pages to walk.
+    """
+    date_posted_days = config.get("date_posted_days", 2)
+    remote = bool(config.get("remote", True))
+    max_pages = max(1, int(config.get("max_pages", 3)))
+
+    expanded: list[str] = []
+    for url in urls:
+        base = _augment_url(url, date_posted_days, remote)
+        for page_index in range(max_pages):
+            expanded.append(_paginate_url(base, page_index))
+    return expanded
 
 
 def _resolve_cdp_url(config: dict[str, Any]) -> str | None:
