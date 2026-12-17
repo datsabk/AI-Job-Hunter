@@ -1,5 +1,3 @@
-<div align="center">
-
 # 🎯 AI Job Hunter
 
 **Find the right jobs without melting your laptop — keyword-first, local, and private.**
@@ -16,7 +14,6 @@ by a **local LLM (Ollama)**.
 [![TUI: Textual](https://img.shields.io/badge/TUI-Textual-5a2ca0.svg)](https://textual.textualize.io)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-orange.svg)](#-contributing)
 
-</div>
 
 ---
 
